@@ -6,7 +6,7 @@ import type { RealtimePostgresUpdatePayload } from "@supabase/realtime-js";
 import { ArrowRight, Bell, BookHeart, CalendarDays, ChevronDown, CirclePlus, FileArchive, Heart, HelpCircle, LayoutPanelTop, Lightbulb, LogOut, Menu, Plus, Settings, Sparkles, UsersRound } from "lucide-react";
 import { AddChildModal, DocumentModal, EventLogModal, GoalModal, GoalUpdateModal, HandoffModal, InviteModal, QuickLogModal, RoutineModal } from "@/components/forms";
 import { PwaRegister } from "@/components/pwa-register";
-import { ChildGuideModal, SupportNowModal } from "@/components/support-overlays";
+import { ChildGuideEditModal, ChildGuideModal, SupportNowModal } from "@/components/support-overlays";
 import { Avatar, Button, FieldShell, Input, LoadingScreen, Toast } from "@/components/ui";
 import { OnboardingFlow, type OnboardingData, WelcomeScreen } from "@/components/welcome";
 import { InsightsScreen } from "@/components/screens/insights-screen";
@@ -30,7 +30,7 @@ const nav = [
   { id: "team" as const, label: "Team", icon: UsersRound },
 ];
 
-type ModalKey = "quick" | "event" | "routine" | "goal" | "invite" | "handoff" | "document" | "support" | "guide" | "child" | null;
+type ModalKey = "quick" | "event" | "routine" | "goal" | "invite" | "handoff" | "document" | "support" | "guide" | "guideEdit" | "child" | null;
 
 export function MyChildGuideApp() {
   if (isSupabaseConfigured()) return <HostedMyChildGuide />;
@@ -162,7 +162,7 @@ function AppShell({ onExit }: { onExit: () => void }) {
     today: <TodayScreen openQuickLog={() => setModal("quick")} openSupport={() => setModal("support")} openGuide={() => setModal("guide")} goTo={changeView} />,
     log: <LogScreen openQuickLog={() => setModal("quick")} openEvent={() => setModal("event")} />,
     insights: <InsightsScreen onSaved={show} />,
-    plan: <PlanScreen openRoutine={() => setModal("routine")} openGoal={() => setModal("goal")} openGoalUpdate={(id) => { setGoalId(id); setModal(null); }} openGuide={() => setModal("guide")} openSupport={() => setModal("support")} onSaved={show} />,
+    plan: <PlanScreen openRoutine={() => setModal("routine")} openGoal={() => setModal("goal")} openGoalUpdate={(id) => { setGoalId(id); setModal(null); }} openGuide={() => setModal("guide")} openGuideEdit={() => setModal("guideEdit")} openSupport={() => setModal("support")} onSaved={show} />,
     team: <TeamScreen openInvite={() => setModal("invite")} openHandoff={() => setModal("handoff")} onSaved={show} />,
     records: <RecordsScreen openDocument={() => setModal("document")} onSaved={show} />,
     settings: <SettingsScreen onSaved={show} />,
@@ -201,7 +201,8 @@ function AppShell({ onExit }: { onExit: () => void }) {
     <AddChildModal open={modal === "child"} onClose={close} onSaved={show} />
     <GoalUpdateModal open={goalId !== null} goalId={goalId} onClose={() => setGoalId(null)} onSaved={show} />
     <SupportNowModal open={modal === "support"} onClose={close} />
-    <ChildGuideModal open={modal === "guide"} onClose={close} onSaved={show} />
+    <ChildGuideModal open={modal === "guide"} onClose={close} onSaved={show} onEdit={() => setModal("guideEdit")} />
+    <ChildGuideEditModal open={modal === "guideEdit"} onClose={close} onSaved={show} />
     <Toast message={message} />
   </div>;
 }

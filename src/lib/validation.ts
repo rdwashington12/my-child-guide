@@ -38,6 +38,20 @@ export const routineSchema = z.object({
   preferredNext: z.string().trim().optional(),
 });
 
+export const childGuideSchema = z.object({
+  strengths: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  interests: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  communication: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  sensoryPreferences: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  stressSignals: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  helpfulStrategies: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  thingsToAvoid: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  dailyLivingNeeds: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  foodAndAllergies: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  safetyInformation: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+  emergencyContacts: z.string().trim().max(1000, "Keep this section under 1,000 characters."),
+});
+
 export const goalSchema = z.object({
   title: z.string().trim().min(2, "Name the practical skill or routine."),
   nextStep: z.string().trim().min(2, "Add one small next step."),

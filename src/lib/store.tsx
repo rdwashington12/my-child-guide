@@ -6,6 +6,7 @@ import { defaultPermissions } from "@/lib/permissions";
 import type {
   AppState,
   Child,
+  ChildProfile,
   DocumentRecord,
   EventLog,
   FamilyRole,
@@ -28,6 +29,7 @@ type Action =
   | { type: "setAccount"; name: string }
   | { type: "selectChild"; childId: string }
   | { type: "addChild"; child: Child }
+  | { type: "updateChildGuide"; childId: string; profile: ChildProfile }
   | { type: "addLog"; log: QuickLog }
   | { type: "addEvent"; event: EventLog }
   | { type: "toggleRoutineStep"; routineId: string; stepId: string }
@@ -54,6 +56,8 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, selectedChildId: action.childId };
     case "addChild":
       return { ...state, children: [...state.children, action.child], selectedChildId: action.child.id };
+    case "updateChildGuide":
+      return { ...state, children: state.children.map((child) => child.id === action.childId ? { ...child, profile: action.profile } : child) };
     case "addLog":
       return { ...state, logs: [action.log, ...state.logs] };
     case "addEvent":
@@ -121,6 +125,7 @@ interface StoreValue {
     setAccount: (name: string) => void;
     selectChild: (childId: string) => void;
     addChild: (values: { preferredName: string; birthdate: string; pronouns?: string; strengths: string }) => void;
+    updateChildGuide: (childId: string, profile: ChildProfile) => void;
     addLog: (values: { category: LogCategory; value: string; note?: string; occurredAt: string; shared: boolean }) => void;
     addEvent: (values: { before: string; need: string; happened: string; strategies: string; helped: string; recoveryMinutes?: number; privateNote?: string }) => void;
     toggleRoutineStep: (routineId: string, stepId: string) => void;
@@ -209,6 +214,7 @@ export function AppStoreProvider({ children, initialState, persistRemoteState }:
         },
       });
     },
+    updateChildGuide: (childId, profile) => dispatch({ type: "updateChildGuide", childId, profile }),
     addLog: (values) => dispatch({ type: "addLog", log: { id: crypto.randomUUID(), childId: state.selectedChildId, caregiver: state.currentUser, ...values } }),
     addEvent: (values) => dispatch({
       type: "addEvent",
