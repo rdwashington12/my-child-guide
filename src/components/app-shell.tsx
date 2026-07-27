@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import type { RealtimePostgresUpdatePayload } from "@supabase/realtime-js";
 import { ArrowRight, Bell, BookHeart, CalendarDays, ChevronDown, CirclePlus, FileArchive, Heart, HelpCircle, LayoutPanelTop, Lightbulb, LogOut, Menu, Plus, Settings, Sparkles, UsersRound } from "lucide-react";
 import { AddChildModal, DocumentModal, EventLogModal, GoalModal, GoalUpdateModal, HandoffModal, InviteModal, QuickLogModal, RoutineModal } from "@/components/forms";
 import { PwaRegister } from "@/components/pwa-register";
@@ -86,6 +87,7 @@ function HostedFamily({ user }: { user: User }) {
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const familyId = state?.familyId;
   useEffect(() => {
     const load = async () => {
       setLoading(true); setMessage("");
@@ -100,6 +102,19 @@ function HostedFamily({ user }: { user: User }) {
     };
     void load();
   }, [user.id]);
+  useEffect(() => {
+    if (!familyId) return;
+    const supabase = getSupabaseBrowserClient();
+    const channel = supabase
+      .channel(`family-state-${familyId}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "family_app_states", filter: `family_id=eq.${familyId}` }, (payload: RealtimePostgresUpdatePayload<{ updated_by: string; state: unknown }>) => {
+        if (payload.new.updated_by === user.id) return;
+        const incoming = payload.new.state;
+        if (incoming && typeof incoming === "object") setState(incoming as AppState);
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [familyId, user.id]);
   const createFamily = async (data: OnboardingData) => {
     setMessage(""); setLoading(true);
     const supabase = getSupabaseBrowserClient();

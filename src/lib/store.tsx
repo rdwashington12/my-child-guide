@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { demoState } from "@/lib/seed";
 import { defaultPermissions } from "@/lib/permissions";
 import type {
@@ -143,6 +143,12 @@ export function AppStoreProvider({ children, initialState, persistRemoteState }:
   const isRemote = Boolean(initialState && persistRemoteState);
   const [state, dispatch] = useReducer(appReducer, initialState ?? demoState);
   const [ready, setReady] = useState(isRemote);
+  const pendingRemoteState = useRef<string | null>(null);
+  const stateRef = useRef(state);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     if (isRemote) return;
@@ -159,9 +165,21 @@ export function AppStoreProvider({ children, initialState, persistRemoteState }:
   }, [isRemote]);
 
   useEffect(() => {
+    if (!isRemote || !initialState) return;
+    const incoming = JSON.stringify(initialState);
+    if (incoming === JSON.stringify(stateRef.current)) return;
+    pendingRemoteState.current = incoming;
+    dispatch({ type: "hydrate", state: initialState });
+  }, [initialState, isRemote]);
+
+  useEffect(() => {
     if (!ready) return;
     if (!isRemote) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return;
+    }
+    if (pendingRemoteState.current === JSON.stringify(state)) {
+      pendingRemoteState.current = null;
       return;
     }
     const timer = window.setTimeout(() => {
