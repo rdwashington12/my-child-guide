@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { Bell, BookHeart, CalendarDays, ChevronDown, CirclePlus, FileArchive, Heart, HelpCircle, LayoutPanelTop, Lightbulb, LogOut, Menu, Plus, Settings, Sparkles, UsersRound } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Session, User } from "@supabase/supabase-js";
+import { ArrowRight, Bell, BookHeart, CalendarDays, ChevronDown, CirclePlus, FileArchive, Heart, HelpCircle, LayoutPanelTop, Lightbulb, LogOut, Menu, Plus, Settings, Sparkles, UsersRound } from "lucide-react";
 import { AddChildModal, DocumentModal, EventLogModal, GoalModal, GoalUpdateModal, HandoffModal, InviteModal, QuickLogModal, RoutineModal } from "@/components/forms";
 import { PwaRegister } from "@/components/pwa-register";
 import { ChildGuideModal, SupportNowModal } from "@/components/support-overlays";
-import { Avatar, LoadingScreen, Toast } from "@/components/ui";
-import { OnboardingFlow, WelcomeScreen } from "@/components/welcome";
+import { Avatar, Button, FieldShell, Input, LoadingScreen, Toast } from "@/components/ui";
+import { OnboardingFlow, type OnboardingData, WelcomeScreen } from "@/components/welcome";
 import { InsightsScreen } from "@/components/screens/insights-screen";
 import { LogScreen } from "@/components/screens/log-screen";
 import { PlanScreen } from "@/components/screens/plan-screen";
@@ -14,8 +15,11 @@ import { RecordsScreen } from "@/components/screens/records-screen";
 import { SettingsScreen } from "@/components/screens/settings-screen";
 import { TeamScreen } from "@/components/screens/team-screen";
 import { TodayScreen } from "@/components/screens/today-screen";
-import { useAppStore, useToast } from "@/lib/store";
-import type { MainView } from "@/lib/types";
+import { AppStoreProvider, useAppStore, useToast } from "@/lib/store";
+import { demoState } from "@/lib/seed";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { AppState, MainView } from "@/lib/types";
 
 const nav = [
   { id: "today" as const, label: "Today", icon: CalendarDays },
@@ -28,14 +32,105 @@ const nav = [
 type ModalKey = "quick" | "event" | "routine" | "goal" | "invite" | "handoff" | "document" | "support" | "guide" | "child" | null;
 
 export function MyChildGuideApp() {
+  if (isSupabaseConfigured()) return <HostedMyChildGuide />;
+  return <DemoMyChildGuide />;
+}
+
+function DemoMyChildGuide() {
   const hydrated = useSyncExternalStore(() => () => undefined, () => true, () => false);
   const persisted = useSyncExternalStore(() => () => undefined, () => window.localStorage.getItem("mcg-entered") === "true", () => false);
   const [stageOverride, setStage] = useState<"welcome" | "onboarding" | "app" | null>(null);
   const stage = stageOverride ?? (persisted ? "app" : "welcome");
   const enter = () => { window.localStorage.setItem("mcg-entered", "true"); setStage("app"); };
   if (stage === "welcome") return <WelcomeScreen interactive={hydrated} onDemo={enter} onCreate={() => setStage("onboarding")} />;
-  if (stage === "onboarding") return <OnboardingFlow onComplete={enter} onBack={() => setStage("welcome")} />;
-  return <AppShell onExit={() => { window.localStorage.removeItem("mcg-entered"); setStage("welcome"); }} />;
+  if (stage === "onboarding") return <OnboardingFlow onComplete={() => enter()} onBack={() => setStage("welcome")} />;
+  return <AppStoreProvider><AppShell onExit={() => { window.localStorage.removeItem("mcg-entered"); setStage("welcome"); }} /></AppStoreProvider>;
+}
+
+function HostedMyChildGuide() {
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    void supabase.auth.getUser().then((result: { data: { user: User | null } }) => setUser(result.data.user));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event: string, session: Session | null) => setUser(session?.user ?? null));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+  if (user === undefined) return <LoadingScreen />;
+  if (!user) return <AccountScreen />;
+  return <HostedFamily user={user} />;
+}
+
+function AccountScreen() {
+  const [mode, setMode] = useState<"sign-up" | "sign-in">("sign-up");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    setMessage("");
+    if (!email || password.length < 8 || (mode === "sign-up" && !name.trim())) { setMessage("Enter your name, email, and a password with at least 8 characters."); return; }
+    setSaving(true);
+    const supabase = getSupabaseBrowserClient();
+    const result = mode === "sign-up"
+      ? await supabase.auth.signUp({ email, password, options: { data: { display_name: name.trim() }, emailRedirectTo: `${window.location.origin}/auth/callback` } })
+      : await supabase.auth.signInWithPassword({ email, password });
+    setSaving(false);
+    if (result.error) { setMessage(result.error.message); return; }
+    if (mode === "sign-up" && !result.data.session) setMessage("Check your email to confirm your account, then return here to finish setting up your guide.");
+  };
+  return <main className="onboarding-screen"><header><div className="brand-lockup"><span className="brand-symbol"><Heart size={18} fill="currentColor" /></span><span><strong>My Child Guide</strong><small>Family support, made clearer</small></span></div></header><section className="onboarding-card"><div><p className="eyebrow">Secure family account</p><h1>{mode === "sign-up" ? "Create your parent account" : "Welcome back"}</h1><p>Your guide is stored in your private family workspace. The fictional demo remains available only when Supabase is not configured.</p><div className="form-stack">{mode === "sign-up" && <FieldShell label="Your name"><Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" /></FieldShell>}<FieldShell label="Email"><Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" /></FieldShell><FieldShell label="Password" hint="At least 8 characters"><Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "sign-up" ? "new-password" : "current-password"} /></FieldShell></div>{message && <p className="onboarding-error" role="alert">{message}</p>}</div><footer><Button variant="ghost" onClick={() => { setMode(mode === "sign-up" ? "sign-in" : "sign-up"); setMessage(""); }}>{mode === "sign-up" ? "I already have an account" : "Create an account"}</Button><Button size="lg" disabled={saving} onClick={() => void submit()}>{saving ? "Please wait…" : mode === "sign-up" ? "Create account" : "Sign in"} <ArrowRight size={17} /></Button></footer></section></main>;
+}
+
+function HostedFamily({ user }: { user: User }) {
+  const [state, setState] = useState<AppState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true); setMessage("");
+      const supabase = getSupabaseBrowserClient();
+      const { data: membership, error: membershipError } = await supabase.from("family_members").select("family_id").eq("user_id", user.id).eq("is_active", true).maybeSingle();
+      if (membershipError) { setMessage(membershipError.message); setLoading(false); return; }
+      if (!membership) { setState(null); setLoading(false); return; }
+      const { data, error } = await supabase.from("family_app_states").select("state").eq("family_id", membership.family_id).maybeSingle();
+      if (error) { setMessage(error.message); setLoading(false); return; }
+      if (!data?.state || typeof data.state !== "object") { setMessage("Your family guide is not ready yet. Please contact support."); setLoading(false); return; }
+      setState(data.state as AppState); setLoading(false);
+    };
+    void load();
+  }, [user.id]);
+  const createFamily = async (data: OnboardingData) => {
+    setMessage(""); setLoading(true);
+    const supabase = getSupabaseBrowserClient();
+    const displayName = typeof user.user_metadata.display_name === "string" ? user.user_metadata.display_name : data.name;
+    const { data: created, error } = await supabase.rpc("bootstrap_family", {
+      p_display_name: displayName || "Parent", p_family_name: `${displayName || "My"}'s family`, p_child_name: data.preferredName,
+      p_birthdate: data.birthdate || null, p_pronouns: data.pronouns || null,
+      p_strengths: data.strengths.split(",").map((item) => item.trim()).filter(Boolean), p_priorities: data.priorities, p_routine_title: `${data.routine} routine`,
+    });
+    const result = Array.isArray(created) ? created[0] : created;
+    if (error || !result) { setMessage(error?.message ?? "We could not create your family guide."); setLoading(false); return; }
+    const next = createInitialState(result.family_id as string, result.child_id as string, displayName || "Parent", data);
+    const { error: stateError } = await supabase.from("family_app_states").insert({ family_id: next.familyId, state: next, updated_by: user.id });
+    if (stateError) { setMessage(stateError.message); setLoading(false); return; }
+    setState(next); setLoading(false);
+  };
+  const save = async (next: AppState) => {
+    const { error } = await getSupabaseBrowserClient().from("family_app_states").update({ state: next, updated_by: user.id, updated_at: new Date().toISOString() }).eq("family_id", next.familyId);
+    if (error) throw error;
+  };
+  if (loading) return <LoadingScreen />;
+  if (message && state === null) return <main className="onboarding-screen"><section className="onboarding-card"><p className="onboarding-error" role="alert">{message}</p><Button onClick={() => window.location.reload()}>Try again</Button></section></main>;
+  if (!state) return <AppStoreProvider><OnboardingFlow authenticated onComplete={(data) => void createFamily(data)} onBack={() => void getSupabaseBrowserClient().auth.signOut()} /></AppStoreProvider>;
+  return <AppStoreProvider initialState={state} persistRemoteState={save}><AppShell onExit={() => void getSupabaseBrowserClient().auth.signOut()} /></AppStoreProvider>;
+}
+
+function createInitialState(familyId: string, childId: string, parentName: string, data: OnboardingData): AppState {
+  const state = JSON.parse(JSON.stringify(demoState)) as AppState;
+  const age = data.birthdate ? Math.max(0, Math.floor((Date.now() - new Date(data.birthdate).getTime()) / 31_557_600_000)) : 0;
+  const child = { ...state.children[0], id: childId, preferredName: data.preferredName, birthdate: data.birthdate, age, pronouns: data.pronouns, priorities: data.priorities, profile: { ...state.children[0].profile, strengths: data.strengths.split(",").map((item) => item.trim()).filter(Boolean), interests: [], communication: [], sensoryPreferences: [], stressSignals: [], helpfulStrategies: [], thingsToAvoid: [], dailyLivingNeeds: [], foodAndAllergies: "", safetyInformation: "", emergencyContacts: [], shareSections: ["strengths", "communication", "strategies", "safety"] } };
+  return { ...state, familyId, familyName: `${parentName}'s family`, currentUser: parentName, selectedChildId: childId, children: [child], logs: [], events: [], routines: [{ id: crypto.randomUUID(), childId, title: `${data.routine} routine`, timeLabel: data.routine === "Morning" ? "7:30 AM" : "7:30 PM", preferredNext: "Choose a favorite activity", childFacing: true, steps: data.routine === "Morning" ? ["Get dressed", "Eat breakfast", "Brush teeth", "Shoes and bag"].map((title) => ({ id: crypto.randomUUID(), title, icon: "circle", completed: false })) : ["Pajamas", "Bathroom", "Choose a book", "Lights low"].map((title) => ({ id: crypto.randomUUID(), title, icon: "circle", completed: false })) }], goals: [], supportPlans: [{ childId, earlySigns: [], communicationPreferences: [], helpfulPhrases: [], avoid: [], sensoryTools: [], safeSpace: "", regulationActivities: [], emergencyContacts: [], safetyInstructions: [], updatedAt: new Date().toISOString() }], team: [{ id: crypto.randomUUID(), name: parentName, initials: parentName.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(), email: "", role: "Family Owner", status: "active", lastSeen: "Now", permissions: { profile: "edit", logs: "edit", plans: "edit", goals: "edit", appointments: "edit", documents: "edit" } }], handoffs: [], appointments: [], documents: [], reports: [], dismissedInsights: [] };
 }
 
 function AppShell({ onExit }: { onExit: () => void }) {

@@ -15,12 +15,12 @@ export function WelcomeScreen({ onDemo, onCreate, interactive = true }: { onDemo
   </main>;
 }
 
-interface OnboardingData { name: string; email: string; password: string; preferredName: string; birthdate: string; pronouns: string; strengths: string; priorities: string[]; routine: string }
+export interface OnboardingData { name: string; email: string; password: string; preferredName: string; birthdate: string; pronouns: string; strengths: string; priorities: string[]; routine: string }
 const initial: OnboardingData = { name: "", email: "", password: "", preferredName: "", birthdate: "", pronouns: "", strengths: "", priorities: [], routine: "Morning" };
 
-export function OnboardingFlow({ onComplete, onBack }: { onComplete: () => void; onBack: () => void }) {
+export function OnboardingFlow({ onComplete, onBack, authenticated = false }: { onComplete: (data: OnboardingData) => void; onBack: () => void; authenticated?: boolean }) {
   const { actions } = useAppStore();
-  const [step, setStep] = useState(1); const [data, setData] = useState(initial); const [error, setError] = useState("");
+  const [step, setStep] = useState(authenticated ? 3 : 1); const [data, setData] = useState(initial); const [error, setError] = useState("");
   const update = (key: keyof OnboardingData, value: string | string[]) => setData((current) => ({ ...current, [key]: value }));
   const next = () => {
     setError("");
@@ -31,7 +31,7 @@ export function OnboardingFlow({ onComplete, onBack }: { onComplete: () => void;
       actions.setAccount(data.name);
       actions.addChild({ preferredName: data.preferredName, birthdate: data.birthdate, pronouns: data.pronouns, strengths: data.strengths });
       actions.addRoutine({ title: `${data.routine} routine`, timeLabel: data.routine === "Morning" ? "7:30 AM" : "7:30 PM", steps: data.routine === "Morning" ? "Get dressed\nEat breakfast\nBrush teeth\nShoes and bag" : "Pajamas\nBathroom\nChoose a book\nLights low", preferredNext: "Choose a favorite activity" });
-      onComplete();
+      onComplete(data);
     }
   };
   return <main className="onboarding-screen"><header><button className="brand-lockup" onClick={onBack}><span className="brand-symbol"><Heart size={18} fill="currentColor" /></span><span><strong>My Child Guide</strong><small>Family support, made clearer</small></span></button><span>Step {step} of 5</span></header><div className="onboarding-progress"><Progress value={step * 20} /></div><section className="onboarding-card">

@@ -135,11 +135,13 @@ interface StoreValue {
 
 const StoreContext = createContext<StoreValue | null>(null);
 
-export function AppStoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, demoState);
-  const [ready, setReady] = useState(false);
+export function AppStoreProvider({ children, initialState, persistRemoteState }: { children: ReactNode; initialState?: AppState; persistRemoteState?: (state: AppState) => Promise<void> }) {
+  const isRemote = Boolean(initialState && persistRemoteState);
+  const [state, dispatch] = useReducer(appReducer, initialState ?? demoState);
+  const [ready, setReady] = useState(isRemote);
 
   useEffect(() => {
+    if (isRemote) return;
     const timer = window.setTimeout(() => {
       try {
         const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -150,11 +152,21 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setReady(true);
     }, 280);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [isRemote]);
 
   useEffect(() => {
-    if (ready) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [ready, state]);
+    if (!ready) return;
+    if (!isRemote) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void persistRemoteState?.(state).catch((error: unknown) => {
+        console.error("Unable to save family data", error);
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isRemote, persistRemoteState, ready, state]);
 
   const child = state.children.find((item) => item.id === state.selectedChildId) ?? state.children[0];
 
