@@ -32,6 +32,7 @@ type Action =
   | { type: "addEvent"; event: EventLog }
   | { type: "toggleRoutineStep"; routineId: string; stepId: string }
   | { type: "addRoutine"; routine: Routine }
+  | { type: "updateRoutine"; routineId: string; routine: Routine }
   | { type: "addGoal"; goal: Goal }
   | { type: "updateGoal"; goalId: string; level: GoalSupportLevel; note?: string; strategy?: string }
   | { type: "inviteMember"; member: TeamMember }
@@ -68,6 +69,8 @@ export function appReducer(state: AppState, action: Action): AppState {
       };
     case "addRoutine":
       return { ...state, routines: [action.routine, ...state.routines] };
+    case "updateRoutine":
+      return { ...state, routines: state.routines.map((routine) => routine.id === action.routineId ? action.routine : routine) };
     case "addGoal":
       return { ...state, goals: [action.goal, ...state.goals] };
     case "updateGoal":
@@ -122,6 +125,7 @@ interface StoreValue {
     addEvent: (values: { before: string; need: string; happened: string; strategies: string; helped: string; recoveryMinutes?: number; privateNote?: string }) => void;
     toggleRoutineStep: (routineId: string, stepId: string) => void;
     addRoutine: (values: { title: string; timeLabel: string; steps: string; preferredNext?: string }) => void;
+    updateRoutine: (routineId: string, values: { title: string; timeLabel: string; steps: string; preferredNext?: string; childFacing: boolean }) => void;
     addGoal: (values: { title: string; nextStep: string; whyItMatters: string }) => void;
     updateGoal: (goalId: string, level: GoalSupportLevel, note?: string, strategy?: string) => void;
     inviteMember: (values: { name: string; email: string; role: FamilyRole }) => void;
@@ -197,6 +201,16 @@ export function AppStoreProvider({ children, initialState, persistRemoteState }:
       type: "addRoutine",
       routine: { id: crypto.randomUUID(), childId: state.selectedChildId, title: values.title, timeLabel: values.timeLabel, preferredNext: values.preferredNext, childFacing: true, steps: values.steps.split("\n").map((title) => title.trim()).filter(Boolean).map((title) => ({ id: crypto.randomUUID(), title, icon: "circle", completed: false })) },
     }),
+    updateRoutine: (routineId, values) => {
+      const current = state.routines.find((routine) => routine.id === routineId);
+      if (!current) return;
+      const reusableSteps = new Map(current.steps.map((step) => [step.title.trim().toLocaleLowerCase(), step]));
+      const steps = values.steps.split("\n").map((title) => title.trim()).filter(Boolean).map((title) => {
+        const existing = reusableSteps.get(title.toLocaleLowerCase());
+        return existing ? { ...existing, title } : { id: crypto.randomUUID(), title, icon: "circle", completed: false };
+      });
+      dispatch({ type: "updateRoutine", routineId, routine: { ...current, title: values.title, timeLabel: values.timeLabel, preferredNext: values.preferredNext, childFacing: values.childFacing, steps } });
+    },
     addGoal: (values) => dispatch({ type: "addGoal", goal: { id: crypto.randomUUID(), childId: state.selectedChildId, status: "active", updates: [], ...values } }),
     updateGoal: (goalId, level, note, strategy) => dispatch({ type: "updateGoal", goalId, level, note, strategy }),
     inviteMember: (values) => dispatch({ type: "inviteMember", member: { id: crypto.randomUUID(), name: values.name, email: values.email, role: values.role, initials: values.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(), status: "invited", permissions: defaultPermissions(values.role) } }),
@@ -205,7 +219,7 @@ export function AppStoreProvider({ children, initialState, persistRemoteState }:
     addDocument: (file, category, shared) => dispatch({ type: "addDocument", document: { id: crypto.randomUUID(), childId: state.selectedChildId, name: file.name, category, size: file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`, uploadedAt: new Date().toISOString(), shared, storagePath: `${state.familyId}/${state.selectedChildId}/${crypto.randomUUID()}-${file.name}` } }),
     addReport: (type, sections) => dispatch({ type: "addReport", report: { id: crypto.randomUUID(), childId: state.selectedChildId, type, title: `${child.preferredName}'s ${type.toLowerCase()}`, createdAt: new Date().toISOString(), sections } }),
     dismissInsight: (insightId) => dispatch({ type: "dismissInsight", insightId }),
-  }), [child.preferredName, state.currentUser, state.familyId, state.selectedChildId]);
+  }), [child.preferredName, state.currentUser, state.familyId, state.routines, state.selectedChildId]);
 
   const value = useMemo(() => ({ state, ready, child, actions }), [state, ready, child, actions]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

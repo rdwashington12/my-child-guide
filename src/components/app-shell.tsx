@@ -147,7 +147,7 @@ function AppShell({ onExit }: { onExit: () => void }) {
     today: <TodayScreen openQuickLog={() => setModal("quick")} openSupport={() => setModal("support")} openGuide={() => setModal("guide")} goTo={changeView} />,
     log: <LogScreen openQuickLog={() => setModal("quick")} openEvent={() => setModal("event")} />,
     insights: <InsightsScreen onSaved={show} />,
-    plan: <PlanScreen openRoutine={() => setModal("routine")} openGoal={() => setModal("goal")} openGoalUpdate={(id) => { setGoalId(id); setModal(null); }} openGuide={() => setModal("guide")} openSupport={() => setModal("support")} />,
+    plan: <PlanScreen openRoutine={() => setModal("routine")} openGoal={() => setModal("goal")} openGoalUpdate={(id) => { setGoalId(id); setModal(null); }} openGuide={() => setModal("guide")} openSupport={() => setModal("support")} onSaved={show} />,
     team: <TeamScreen openInvite={() => setModal("invite")} openHandoff={() => setModal("handoff")} onSaved={show} />,
     records: <RecordsScreen openDocument={() => setModal("document")} onSaved={show} />,
     settings: <SettingsScreen onSaved={show} />,

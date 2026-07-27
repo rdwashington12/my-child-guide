@@ -4,10 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
-import { Camera, Mic, Upload } from "lucide-react";
+import { Check, ChevronLeft, CircleCheck, Eye, RotateCcw, TimerReset, Camera, Mic, Upload } from "lucide-react";
 import { Button, FieldShell, Input, Modal, Select, Switch, Textarea } from "@/components/ui";
 import { useAppStore } from "@/lib/store";
-import type { FamilyRole, GoalSupportLevel, LogCategory } from "@/lib/types";
+import type { FamilyRole, GoalSupportLevel, LogCategory, Routine } from "@/lib/types";
 import { childSchema, documentSchema, eventLogSchema, goalSchema, handoffSchema, invitationSchema, quickLogSchema, routineSchema } from "@/lib/validation";
 
 const categories: { name: LogCategory; values: string[] }[] = [
@@ -106,6 +106,42 @@ export function RoutineModal({ open, onClose, onSaved }: { open: boolean; onClos
     <div className="soft-note">Child-facing mode will show these as large, simple step cards.</div>
     <div className="form-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit">Create routine</Button></div>
   </form></Modal>;
+}
+
+export function RoutineEditModal({ routine, open, onClose, onSaved }: { routine: Routine | null; open: boolean; onClose: () => void; onSaved: (message: string) => void }) {
+  const { actions } = useAppStore();
+  const [childFacing, setChildFacing] = useState(() => routine?.childFacing ?? true);
+  const { register, handleSubmit, formState: { errors } } = useForm<RoutineValues>({
+    resolver: zodResolver(routineSchema),
+    values: routine ? { title: routine.title, timeLabel: routine.timeLabel, steps: routine.steps.map((step) => step.title).join("\n"), preferredNext: routine.preferredNext ?? "" } : undefined,
+  });
+  const submit = (values: RoutineValues) => {
+    if (!routine) return;
+    actions.updateRoutine(routine.id, { ...values, childFacing });
+    onSaved("Routine changes saved."); onClose();
+  };
+  return <Modal open={open} onClose={onClose} title="Edit routine" description="Update the name, timing, steps, and the child-facing setting." size="md"><form onSubmit={handleSubmit(submit)} className="form-stack">
+    <div className="form-row"><FieldShell label="Routine name" error={errors.title?.message}><Input {...register("title")} /></FieldShell><FieldShell label="When" error={errors.timeLabel?.message}><Input {...register("timeLabel")} /></FieldShell></div>
+    <FieldShell label="Steps" hint="One step per line" error={errors.steps?.message}><Textarea rows={6} {...register("steps")} /></FieldShell>
+    <FieldShell label="Preferred next activity" hint="Optional"><Input {...register("preferredNext")} /></FieldShell>
+    <Switch checked={childFacing} onChange={setChildFacing} label="Enable child-facing view" description="Shows large, simple step cards without caregiver details." />
+    <div className="form-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit">Save routine</Button></div>
+  </form></Modal>;
+}
+
+export function ChildRoutineModal({ routine, childName, open, onClose }: { routine: Routine | null; childName: string; open: boolean; onClose: () => void }) {
+  const { actions } = useAppStore();
+  if (!routine) return null;
+  const done = routine.steps.filter((step) => step.completed).length;
+  const current = routine.steps.find((step) => !step.completed);
+  return <Modal open={open} onClose={onClose} title={`${childName}'s routine`} description={current ? "Tap a card when it is finished." : "All done — you worked through every step."} size="full">
+    <div className="child-routine-view">
+      <div className="child-routine-head"><span className="child-routine-count">{done} / {routine.steps.length}</span><div><p className="eyebrow">{routine.timeLabel}</p><h3>{routine.title}</h3></div><button className="child-routine-reset" type="button" onClick={() => routine.steps.filter((step) => step.completed).forEach((step) => actions.toggleRoutineStep(routine.id, step.id))}><RotateCcw size={16} /> Start again</button></div>
+      <div className="child-routine-steps">{routine.steps.map((step, index) => <button key={step.id} type="button" className={step.completed ? "child-routine-step completed" : "child-routine-step"} onClick={() => actions.toggleRoutineStep(routine.id, step.id)}><span>{step.completed ? <CircleCheck size={30} /> : index + 1}</span><strong>{step.title}</strong>{step.instruction && <small>{step.instruction}</small>}{step.timerMinutes && <em><TimerReset size={16} /> {step.timerMinutes} minutes</em>}</button>)}</div>
+      {routine.preferredNext && <div className="child-routine-then"><Check size={22} /><span><strong>Then</strong>{routine.preferredNext}</span></div>}
+      <div className="form-actions"><Button variant="secondary" onClick={onClose}><ChevronLeft size={17} /> Back to plan</Button><Button onClick={onClose}><Eye size={17} /> Done for now</Button></div>
+    </div>
+  </Modal>;
 }
 
 type GoalValues = z.infer<typeof goalSchema>;
